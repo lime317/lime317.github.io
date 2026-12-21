@@ -16,4 +16,4 @@ title: 首页
 在 `_posts/` 目录下新建 Markdown 文件，文件名格式为 `YYYY-MM-DD-标题.md`，
 每次推送到 GitHub 后，网站会自动更新。
 
-查看 {% post_url 2026-12-21-hello %}。
+查看 [第一篇文章]({% post_url 2026-12-21-hello %})。
