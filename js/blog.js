@@ -16,7 +16,17 @@ if (window.WorkBuddyCloud) {
 // 云服务强制精确 Origin 匹配；部署到第三方域名（如 GitHub Pages）时
 // 云端读写会被 CORS 拦截，此时改用本地存档，保证"直接添加"始终可用。
 let cloudAvailable = true;
+let cloudDisabled = false; // 云端探测失败后不再重试，避免请求挂起拖慢页面
+const CLOUD_TIMEOUT = 2500;
 const LOCAL_KEY = 'lanyu_journal_posts_v1';
+
+// 云端请求超时控制：跨域被拦截时立即降级，不阻塞界面
+function withTimeout(thenable, ms = CLOUD_TIMEOUT) {
+  return Promise.race([
+    Promise.resolve(thenable),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('云端请求超时')), ms))
+  ]);
+}
 
 const OFFLINE_POSTS = [
   {
@@ -116,13 +126,13 @@ function mergePosts(basePosts) {
 async function loadPosts() {
   const listEl = document.getElementById('notesList');
   if (!listEl) return;
-  if (cloud) {
+  if (cloud && !cloudDisabled) {
     try {
-      const { data, error } = await cloud.database
+      const { data, error } = await withTimeout(cloud.database
         .from('journal_posts')
         .select('*')
         .order('post_date', { ascending: false })
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false }));
       if (error) throw error;
       cloudAvailable = true;
       mergePosts(data || []);
@@ -131,6 +141,7 @@ async function loadPosts() {
       return;
     } catch (e) {
       console.warn('[blog] 云端不可用，转为本地存档模式', e && e.message);
+      cloudDisabled = true;
     }
   }
   cloudAvailable = false;
@@ -355,14 +366,15 @@ document.addEventListener('DOMContentLoaded', () => {
     let savedTo = '';
     if (cloudAvailable && cloud) {
       try {
-        const { data, error } = await cloud.database
-          .from('journal_posts').insert(post).select();
+        const { data, error } = await withTimeout(cloud.database
+          .from('journal_posts').insert(post).select());
         if (error) throw error;
         if (!data || !data.length) throw new Error('云端未返回新文章');
         savedTo = 'cloud';
       } catch (e) {
         console.warn('[blog] 云端写入失败，改用本地存档', e && e.message);
         cloudAvailable = false;
+        cloudDisabled = true;
       }
     }
 
