@@ -178,7 +178,7 @@
       <p class="section-desc reveal">写下所见、所思、所感，让每一个平凡的日子都有迹可循。点击任意一篇，展开阅读全文。</p>
       <div class="notes-toolbar reveal">
         <button class="btn-write-note js-write-trigger" type="button">✎ 写一篇新手记</button>
-        <span class="notes-tip">仅作者登录后可以创作 · 文章实时保存于云端</span>
+        <span class="notes-tip">无需登录，点开就能写 · 文章会自动保存</span>
       </div>
       <div class="notes-list" id="notesList">
         <div class="notes-loading">正在加载手记…</div>
@@ -383,31 +383,16 @@
     <div class="modal-card write-modal-card">
       <button class="modal-close" data-close="writeModal" title="关闭">×</button>
 
-      <!-- 登录视图 -->
-      <div class="write-login" id="writeLogin">
-        <div class="section-tag">Author Only</div>
-        <h2 class="write-title">登录后开始创作</h2>
-        <p class="write-sub">输入邮箱获取验证码，验证后即可写文章、上传照片，内容会真实保存到云端。</p>
-        <div class="login-form">
-          <input type="email" id="loginEmail" placeholder="你的邮箱" autocomplete="email">
-          <button class="btn-send-code" id="btnSendCode" type="button">获取验证码</button>
-        </div>
-        <div class="login-code-row" id="loginCodeRow" hidden>
-          <input type="text" id="loginCode" placeholder="输入 6 位验证码" inputmode="numeric" maxlength="6">
-          <button class="btn-login" id="btnLogin" type="button">登录并创作</button>
-        </div>
-        <p class="login-msg" id="loginMsg"></p>
-      </div>
-
-      <!-- 编辑器视图 -->
-      <div class="write-editor" id="writeEditor" hidden>
+      <!-- 编辑器：无需登录，打开即可写 -->
+      <div class="write-editor" id="writeEditor">
         <div class="editor-head">
           <div>
             <div class="section-tag">New Journal</div>
             <h2 class="write-title">写一篇新手记</h2>
           </div>
-          <span class="editor-user" id="editorUser"></span>
+          <span class="editor-user">✦ 自由创作</span>
         </div>
+        <p class="editor-storage" id="editorStorage">无需登录，写完点发布即可 ✦</p>
         <div class="editor-form">
           <label>标题</label>
           <input type="text" id="postTitle" placeholder="给这篇文章起个名字">
@@ -420,7 +405,6 @@
           <div class="photo-preview" id="photoPreview"></div>
           <div class="editor-actions">
             <button class="btn-publish" id="btnPublish" type="button">发布文章</button>
-            <button class="btn-logout" id="btnLogout" type="button">退出登录</button>
           </div>
           <p class="editor-msg" id="editorMsg"></p>
         </div>

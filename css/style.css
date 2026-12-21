@@ -595,6 +595,9 @@ img { display: block; max-width: 100%; }
 @media (max-width: 992px) {
   .archive-layout { grid-template-columns: 1fr; }
   .desk-panel, .index-panel { transform: none; max-width: 400px; margin: 0 auto; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; background: rgba(253,252,248,0.98); padding: 24px; gap: 20px; box-shadow: var(--shadow-soft); }
+  .nav-links.open { display: flex; }
+  .menu-toggle { display: block; }
 }
 @media (max-width: 400px) {
   .folder { width: 110px; }
@@ -603,10 +606,6 @@ img { display: block; max-width: 100%; }
   .hero-visual { max-width: 480px; margin: 40px auto 0; }
   .cards-grid { grid-template-columns: repeat(2, 1fr); }
   .gallery-grid { grid-template-columns: repeat(2, 1fr); }
-  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; background: rgba(253,252,248,0.98); padding: 24px; gap: 20px; box-shadow: var(--shadow-soft); }
-  .nav-links.open { display: flex; }
-  .menu-toggle { display: block; }
-}
 @media (max-width: 640px) {
   .section { padding: 80px 6vw; }
   .cards-grid, .gallery-grid { grid-template-columns: 1fr; }
@@ -1012,6 +1011,29 @@ body.lb-open { overflow: hidden; }
   transition: background 0.3s, color 0.3s;
 }
 .btn-logout:hover { background: rgba(168,216,234,0.2); color: var(--blue-deep); }
+
+/* ============ 无需登录的直接创作 ============ */
+.editor-storage {
+  font-size: 0.86rem; color: var(--blue-deep); line-height: 1.7;
+  padding: 10px 16px; margin: -6px 0 4px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, rgba(168,216,234,0.22), rgba(108,180,238,0.09));
+  border: 1px solid rgba(168,216,234,0.45);
+}
+.note-local-badge {
+  display: inline-block; vertical-align: middle; margin-left: 6px;
+  padding: 2px 9px; border-radius: 999px; font-size: 0.68rem; font-weight: 600;
+  color: var(--blue-deep); background: rgba(168,216,234,0.28);
+  font-family: var(--font-sans); letter-spacing: 0.03em;
+}
+.article-local-actions { margin-top: 18px; text-align: center; }
+.btn-delete-post {
+  padding: 9px 20px; border: 1.5px solid rgba(168,216,234,0.7);
+  border-radius: 999px; background: transparent; color: var(--text-mute);
+  font-size: 0.85rem; font-family: var(--font-sans); cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+}
+.btn-delete-post:hover { background: rgba(217,99,95,0.1); color: #d9635f; border-color: rgba(217,99,95,0.4); }
 
 @media (max-width: 640px) {
   .modal { padding: 12px; }

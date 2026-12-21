@@ -1,5 +1,6 @@
-// ============ 云博客：澜语手记（真实云端读写）============
-// 由 WorkBuddy 云服务提供数据库与存储能力
+// ============ 云博客：澜语手记（无需登录，直接创作）============
+// 云端可用时直写云数据库；云端不可用（如 GitHub Pages 域名）时存入浏览器本地，
+// 刷新后内容仍在。两条通道都无需任何邮箱登录。
 
 const CLOUD_CONFIG = {
   endpoint: 'https://lanyu-blog.app.workbuddy.host',
@@ -13,8 +14,10 @@ if (window.WorkBuddyCloud) {
 }
 
 // 云服务强制精确 Origin 匹配；部署到第三方域名（如 GitHub Pages）时
-// 云端读写会被 CORS 拦截，此时回退到内置示例数据，保证站点展示完整。
+// 云端读写会被 CORS 拦截，此时改用本地存档，保证"直接添加"始终可用。
 let cloudAvailable = true;
+const LOCAL_KEY = 'lanyu_journal_posts_v1';
+
 const OFFLINE_POSTS = [
   {
     id: 'offline-1', owner_name: '澜语', post_date: '2026-12-21',
@@ -40,8 +43,6 @@ const OFFLINE_POSTS = [
 ];
 
 let allPosts = [];
-let currentSession = null;
-let pendingEmailOtp = null;
 let selectedPhotos = []; // [{ name, dataUrl }]
 
 const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
@@ -70,42 +71,89 @@ function contentToHtml(text) {
     .join('');
 }
 
-// ============ 加载文章列表（公开可读）============
+function setEditorMsg(text, type) {
+  const el = document.getElementById('editorMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'editor-msg' + (type ? ' ' + type : '');
+}
+
+// ============ 本地存档通道 ============
+function isLocalPost(p) {
+  return typeof p.id === 'string' && p.id.indexOf('local-') === 0;
+}
+
+function readLocalPosts() {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function writeLocalPosts(arr) {
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(arr));
+    return true;
+  } catch (e) {
+    // 通常是 5MB 配额超限
+    console.warn('[blog] localStorage 写入失败', e && e.message);
+    return false;
+  }
+}
+
+function mergePosts(basePosts) {
+  const merged = [...readLocalPosts(), ...basePosts];
+  merged.sort((a, b) => {
+    const d = String(b.post_date || '').localeCompare(String(a.post_date || ''));
+    if (d) return d;
+    return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  });
+  allPosts = merged;
+}
+
+// ============ 加载文章列表（公开可读 + 本地创作）============
 async function loadPosts() {
   const listEl = document.getElementById('notesList');
-  if (!cloud || !listEl) return;
-  try {
-    const { data, error } = await cloud.database
-      .from('journal_posts')
-      .select('*')
-      .order('post_date', { ascending: false })
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    allPosts = data || [];
-    renderPosts();
-    updateCounts();
-  } catch (e) {
-    // 云端不可用（例如部署到非托管域名）：回退到内置示例数据
-    cloudAvailable = false;
-    allPosts = OFFLINE_POSTS;
-    renderPosts();
-    updateCounts();
-    console.warn('[blog] 云端不可用，已启用内置示例手记', e && e.message);
+  if (!listEl) return;
+  if (cloud) {
+    try {
+      const { data, error } = await cloud.database
+        .from('journal_posts')
+        .select('*')
+        .order('post_date', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      cloudAvailable = true;
+      mergePosts(data || []);
+      renderPosts();
+      updateCounts();
+      return;
+    } catch (e) {
+      console.warn('[blog] 云端不可用，转为本地存档模式', e && e.message);
+    }
   }
+  cloudAvailable = false;
+  mergePosts(OFFLINE_POSTS.slice());
+  renderPosts();
+  updateCounts();
 }
 
 function renderPosts() {
   const listEl = document.getElementById('notesList');
   if (!listEl) return;
   if (!allPosts.length) {
-    listEl.innerHTML = '<div class="notes-loading">还没有手记，登录作者账号写下第一篇吧 ✦</div>';
+    listEl.innerHTML = '<div class="notes-loading">还没有手记，点「写一篇新手记」记录第一篇吧 ✦</div>';
     return;
   }
   listEl.innerHTML = allPosts.map(p => {
     const { day, month } = fmtDate(p.post_date);
-    return `<a href="#" class="note-item reveal active" data-post-id="${p.id}">
+    return `<a href="#" class="note-item reveal active" data-post-id="${esc(p.id)}">
       <div class="note-date"><span class="day">${day}</span><span class="month">${month}</span></div>
-      <div class="note-content"><h3>${esc(p.title)}</h3><p>${esc(p.summary || '')}</p></div>
+      <div class="note-content">
+        <h3>${esc(p.title)} ${isLocalPost(p) ? '<span class="note-local-badge">本机</span>' : ''}</h3>
+        <p>${esc(p.summary || '')}</p>
+      </div>
       <span class="note-arrow">→</span>
     </a>`;
   }).join('');
@@ -130,7 +178,7 @@ function updateCounts() {
   if (stat) stat.textContent = n;
   if (desk) desk.innerHTML = `${n} <small>篇</small>`;
   if (folder) folder.textContent = `${n} 篇`;
-  if (idx) idx.textContent = cloudAvailable ? `${n} 篇手记 · 云端实时同步` : `${n} 篇手记 · 精选收录`;
+  if (idx) idx.textContent = cloudAvailable ? `${n} 篇手记 · 云端实时同步` : `${n} 篇手记 · 含本机创作`;
 
   const folderPages = document.getElementById('folderNotesPages');
   if (folderPages && allPosts.length) {
@@ -153,6 +201,9 @@ function openArticle(id) {
         `<figure><img src="${esc(ph.dataUrl)}" alt="${esc(ph.name)}"><figcaption>${esc(ph.name)}</figcaption></figure>`
       ).join('')}</div>`
     : '';
+  const deleteHtml = isLocalPost(post)
+    ? `<div class="article-local-actions"><button class="btn-delete-post" type="button" data-delete-post="${esc(post.id)}">删除这篇手记</button></div>`
+    : '';
 
   document.getElementById('articleModalBody').innerHTML = `
     <div class="article-meta">
@@ -165,6 +216,7 @@ function openArticle(id) {
     <div class="article-text">${contentToHtml(post.content)}</div>
     ${photosHtml}
     <div class="article-footer">— 写于 ${fmtDateCN(post.post_date)} —</div>
+    ${deleteHtml}
   `;
   showModal('articleModal');
 }
@@ -179,6 +231,7 @@ function hideModal(id) {
   if (m) m.classList.remove('open');
   if (!document.querySelector('.modal.open')) document.body.classList.remove('modal-open');
 }
+
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-close]').forEach(el => {
     el.addEventListener('click', () => hideModal(el.dataset.close));
@@ -187,144 +240,42 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Escape') document.querySelectorAll('.modal.open').forEach(m => hideModal(m.id));
   });
   document.querySelectorAll('.js-write-trigger').forEach(btn => {
-    btn.addEventListener('click', () => { openWritePanel(); });
+    btn.addEventListener('click', openWritePanel);
   });
   const indexAdd = document.getElementById('indexAdd');
   if (indexAdd) indexAdd.addEventListener('click', openWritePanel);
-});
 
-// ============ 创作面板：登录态检查 ============
-async function openWritePanel() {
-  showModal('writeModal');
-  if (!cloudAvailable) {
-    const view = document.getElementById('writeLogin');
-    if (view) {
-      const t = view.querySelector('.write-title');
-      const s = view.querySelector('.write-sub');
-      const f = view.querySelector('.login-form');
-      if (t) t.textContent = '这是静态展示版';
-      if (s) s.textContent = '当前站点部署在 GitHub Pages，云端读写受域名限制。写文章与上传照片请在已绑定的托管域名下使用。';
-      if (f) f.hidden = true;
-    }
-    setLoginMsg('浏览、翻页书、画廊与手记全文均可正常使用 ✦', '');
-    return;
-  }
-  if (!cloud) {
-    setLoginMsg('云服务尚未就绪，请稍后重试。', 'err');
-    return;
-  }
-  try {
-    const { data: session } = await cloud.auth.getSession();
-    currentSession = session || null;
-    updateAuthUI();
-  } catch (e) {
-    currentSession = null;
-    updateAuthUI();
-  }
-}
-
-function updateAuthUI() {
-  const loginView = document.getElementById('writeLogin');
-  const editorView = document.getElementById('writeEditor');
-  const userEl = document.getElementById('editorUser');
-  if (currentSession) {
-    loginView.hidden = true;
-    editorView.hidden = false;
-    const u = currentSession.user || {};
-    const name = u.name || (u.email ? u.email.split('@')[0] : '作者');
-    userEl.textContent = '✦ ' + name;
-  } else {
-    loginView.hidden = false;
-    editorView.hidden = true;
-  }
-}
-
-function setLoginMsg(text, type) {
-  const el = document.getElementById('loginMsg');
-  if (!el) return;
-  el.textContent = text || '';
-  el.className = 'login-msg' + (type ? ' ' + type : '');
-}
-
-function setEditorMsg(text, type) {
-  const el = document.getElementById('editorMsg');
-  if (!el) return;
-  el.textContent = text || '';
-  el.className = 'editor-msg' + (type ? ' ' + type : '');
-}
-
-// ============ 邮箱验证码登录 ============
-document.addEventListener('DOMContentLoaded', () => {
-  const btnSend = document.getElementById('btnSendCode');
-  const btnLogin = document.getElementById('btnLogin');
-
-  if (btnSend) btnSend.addEventListener('click', async () => {
-    const emailEl = document.getElementById('loginEmail');
-    const email = (emailEl.value || '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setLoginMsg('请输入有效的邮箱地址', 'err');
+  // 文章详情里的「删除这篇手记」（仅本机存档可见）
+  const body = document.getElementById('articleModalBody');
+  if (body) body.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-delete-post]');
+    if (!btn) return;
+    const id = btn.dataset.deletePost;
+    if (!writeLocalPosts(readLocalPosts().filter(p => p.id !== id))) {
+      alert('删除失败，请稍后重试');
       return;
     }
-    btnSend.disabled = true;
-    btnSend.textContent = '发送中…';
-    setLoginMsg('');
-    try {
-      const sent = await cloud.auth.sendOtp({ email });
-      if (sent.error) throw sent.error;
-      pendingEmailOtp = {
-        email,
-        verificationId: sent.data.verificationId,
-        isExistingUser: sent.data.isExistingUser
-      };
-      document.getElementById('loginCodeRow').hidden = false;
-      setLoginMsg('验证码已发送，请查收邮箱并填入', 'ok');
-      btnSend.textContent = '重新发送';
-    } catch (e) {
-      setLoginMsg('发送失败：' + (e && e.message ? e.message : '请稍后重试'), 'err');
-      btnSend.textContent = '获取验证码';
-    } finally {
-      btnSend.disabled = false;
-    }
-  });
-
-  if (btnLogin) btnLogin.addEventListener('click', async () => {
-    const code = (document.getElementById('loginCode').value || '').trim();
-    if (!pendingEmailOtp) { setLoginMsg('请先获取验证码', 'err'); return; }
-    if (!code) { setLoginMsg('请输入验证码', 'err'); return; }
-    btnLogin.disabled = true;
-    btnLogin.textContent = '登录中…';
-    setLoginMsg('');
-    try {
-      const done = await cloud.auth.verifyOtp({
-        email: pendingEmailOtp.email,
-        verificationId: pendingEmailOtp.verificationId,
-        isExistingUser: pendingEmailOtp.isExistingUser,
-        token: code
-      });
-      if (done.error) throw done.error;
-      const { data: session } = await cloud.auth.getSession();
-      currentSession = session || null;
-      pendingEmailOtp = null;
-      updateAuthUI();
-      setLoginMsg('登录成功，开始创作吧 ✦', 'ok');
-    } catch (e) {
-      setLoginMsg('登录失败：' + (e && e.message ? e.message : '验证码可能有误'), 'err');
-      btnLogin.textContent = '登录并创作';
-    } finally {
-      btnLogin.disabled = false;
-    }
-  });
-
-  const btnLogout = document.getElementById('btnLogout');
-  if (btnLogout) btnLogout.addEventListener('click', async () => {
-    try { await cloud.auth.signOut(); } catch (e) { /* ignore */ }
-    currentSession = null;
-    updateAuthUI();
+    hideModal('articleModal');
+    mergePosts(allPosts.filter(p => !isLocalPost(p)));
+    renderPosts();
+    updateCounts();
   });
 });
 
+// ============ 创作面板：无需登录，打开即写 ============
+function openWritePanel() {
+  showModal('writeModal');
+  const tip = document.getElementById('editorStorage');
+  if (tip) {
+    tip.textContent = cloudAvailable
+      ? '✦ 无需登录 · 发布后保存到云端，所有访客可见'
+      : '✦ 无需登录 · 当前为静态站点，发布后保存在此浏览器，刷新不丢失';
+  }
+  setEditorMsg('');
+}
+
 // ============ 图片压缩为 dataURL（便于随文章一起持久化）============
-function compressImage(file, maxW = 1280, quality = 0.82) {
+function compressImage(file, maxW = 1100, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('读取图片失败'));
@@ -376,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// ============ 发布文章（真实写入云数据库）============
+// ============ 发布文章：云端优先，本地兜底，全程无需登录 ============
 document.addEventListener('DOMContentLoaded', () => {
   const btnPublish = document.getElementById('btnPublish');
   if (!btnPublish) return;
@@ -386,65 +337,67 @@ document.addEventListener('DOMContentLoaded', () => {
     const content = (document.getElementById('postContent').value || '').trim();
     if (!title) { setEditorMsg('请填写标题', 'err'); return; }
     if (!content) { setEditorMsg('请填写正文', 'err'); return; }
-    try {
-      const { data: session } = await cloud.auth.getSession();
-      if (!session) { setEditorMsg('登录状态已失效，请重新登录', 'err'); updateAuthUI(); return; }
-    } catch (e) {
-      setEditorMsg('登录状态校验失败，请重新登录', 'err');
-      return;
-    }
 
     btnPublish.disabled = true;
     btnPublish.textContent = '发布中…';
     setEditorMsg('');
-    try {
-      const u = currentSession.user || {};
-      const { data, error } = await cloud.database
-        .from('journal_posts')
-        .insert({
-          title,
-          summary: summary || content.replace(/\n+/g, ' ').slice(0, 60),
-          content,
-          cover: selectedPhotos.length ? selectedPhotos[0].dataUrl : null,
-          photos: selectedPhotos,
-          owner_name: u.name || (u.email ? u.email.split('@')[0] : '澜语'),
-          post_date: new Date().toISOString().slice(0, 10)
-        })
-        .select();
-      if (error) throw error;
-      if (!data || !data.length) throw new Error('未能保存，请确认已登录作者账号');
 
-      // 清空表单
-      document.getElementById('postTitle').value = '';
-      document.getElementById('postSummary').value = '';
-      document.getElementById('postContent').value = '';
-      document.getElementById('postPhotos').value = '';
-      selectedPhotos = [];
-      document.getElementById('photoPreview').innerHTML = '';
+    const post = {
+      title,
+      summary: summary || content.replace(/\n+/g, ' ').slice(0, 60),
+      content,
+      cover: selectedPhotos.length ? selectedPhotos[0].dataUrl : null,
+      photos: selectedPhotos,
+      owner_name: '澜语',
+      post_date: new Date().toISOString().slice(0, 10)
+    };
 
-      setEditorMsg('发布成功！文章已保存到云端 ✦', 'ok');
-      await loadPosts();
-      setTimeout(() => {
-        hideModal('writeModal');
-        document.getElementById('notes').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 900);
-    } catch (e) {
-      setEditorMsg('发布失败：' + (e && e.message ? e.message : '请重试'), 'err');
-    } finally {
-      btnPublish.disabled = false;
-      btnPublish.textContent = '发布文章';
+    let savedTo = '';
+    if (cloudAvailable && cloud) {
+      try {
+        const { data, error } = await cloud.database
+          .from('journal_posts').insert(post).select();
+        if (error) throw error;
+        if (!data || !data.length) throw new Error('云端未返回新文章');
+        savedTo = 'cloud';
+      } catch (e) {
+        console.warn('[blog] 云端写入失败，改用本地存档', e && e.message);
+        cloudAvailable = false;
+      }
     }
+
+    if (!savedTo) {
+      const locals = readLocalPosts();
+      locals.unshift({ ...post, id: 'local-' + Date.now(), created_at: new Date().toISOString() });
+      if (!writeLocalPosts(locals)) {
+        setEditorMsg('保存失败：本机空间不足，请减少照片数量或缩短正文后重试', 'err');
+        btnPublish.disabled = false;
+        btnPublish.textContent = '发布文章';
+        return;
+      }
+      savedTo = 'local';
+    }
+
+    // 清空表单
+    document.getElementById('postTitle').value = '';
+    document.getElementById('postSummary').value = '';
+    document.getElementById('postContent').value = '';
+    document.getElementById('postPhotos').value = '';
+    selectedPhotos = [];
+    document.getElementById('photoPreview').innerHTML = '';
+
+    setEditorMsg(savedTo === 'cloud'
+      ? '发布成功！文章已保存到云端 ✦'
+      : '发布成功！文章已保存在此浏览器，刷新后仍在 ✦', 'ok');
+    await loadPosts();
+    setTimeout(() => {
+      hideModal('writeModal');
+      document.getElementById('notes')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 900);
+    btnPublish.disabled = false;
+    btnPublish.textContent = '发布文章';
   });
 });
 
-// ============ 启动：加载文章 + 恢复登录态 ============
-document.addEventListener('DOMContentLoaded', async () => {
-  await loadPosts();
-  if (cloud) {
-    try {
-      const { data: session } = await cloud.auth.getSession();
-      currentSession = session || null;
-      updateAuthUI();
-    } catch (e) { currentSession = null; }
-  }
-});
+// ============ 启动：加载文章 ============
+document.addEventListener('DOMContentLoaded', () => { loadPosts(); });
