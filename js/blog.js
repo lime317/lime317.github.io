@@ -12,6 +12,33 @@ if (window.WorkBuddyCloud) {
   cloud = WorkBuddyCloud.createWorkBuddyCloud(CLOUD_CONFIG);
 }
 
+// 云服务强制精确 Origin 匹配；部署到第三方域名（如 GitHub Pages）时
+// 云端读写会被 CORS 拦截，此时回退到内置示例数据，保证站点展示完整。
+let cloudAvailable = true;
+const OFFLINE_POSTS = [
+  {
+    id: 'offline-1', owner_name: '澜语', post_date: '2026-12-21',
+    title: '把生活过成自己喜欢的样子',
+    summary: '关于慢下来、关于治愈、关于重新爱上日常的一些碎片想法。',
+    cover: 'assets/images/hero-cloud.webp', photos: [],
+    content: '把生活过成自己喜欢的样子，是一件需要慢慢练习的事。\n\n我们总在追赶——赶早高峰的地铁，赶 deadline，赶别人眼中的成功。可日子不是用来赶的，是用来过的。\n\n清晨为自己煮一杯咖啡，看阳光慢慢爬过窗台；午后翻开一本搁置很久的书，让文字带着心去旅行；傍晚沿着河岸散步，看云被夕阳染成温柔的橘色。这些看似微不足道的小事，恰恰是生活最本真的模样。\n\n治愈我的，从来不是什么宏大的意义，而是这些细碎的日常。当你开始认真对待每一个当下，生活自然就变成了你喜欢的样子。'
+  },
+  {
+    id: 'offline-2', owner_name: '澜语', post_date: '2026-12-18',
+    title: '冬日里的温暖小事',
+    summary: '一杯热可可、一本好书、一段午后的阳光，就足以抵挡寒冷。',
+    cover: 'assets/images/card-reading.webp', photos: [],
+    content: '冬天总觉得漫长，但仔细想想，它也有独属于它的温柔。\n\n最冷的午后，窝在沙发里，手边一杯冒着热气的可可。窗外是灰蓝色的天空，屋内是暖黄的灯光。翻开一本读了很久的书，字里行间都是安静的力量。\n\n阳光透过玻璃落在膝盖上，暖洋洋的，像一只温柔的手。那一刻突然觉得，抵御寒冷从来不需要什么盛大的仪式——一杯热饮、一本好书、一段懒散的午后时光，就已经足够。\n\n愿你在冬天里，也能找到属于自己的那些温暖小事。'
+  },
+  {
+    id: 'offline-3', owner_name: '澜语', post_date: '2026-12-12',
+    title: '去看海吧，趁风刚好',
+    summary: '旅行手记：在海边度过的三天，以及那些被治愈的瞬间。',
+    cover: 'assets/images/card-sea.webp', photos: [],
+    content: '一直想去海边，终于在这个季节成行。\n\n第一天到的时候是傍晚，海面被夕阳铺成了一条金色的路。我脱了鞋踩在沙滩上，浪花一遍遍漫过脚背，凉凉的，带着海风特有的咸腥味。所有的烦躁，好像都被海浪一点点带走了。\n\n第二天清晨去看日出。天还是深蓝色，海天交界处慢慢透出一道橘红，太阳一点点跳出来，把整个世界都点亮了。那一刻，我站在海边，觉得自己特别渺小，却又特别自由。\n\n第三天要离开，我坐在礁石上看了很久的海。海浪日复一日地涨落，从不急躁，也从不停歇。也许这就是海教给我的事——温柔，但有力量。\n\n去看海吧，趁风刚好，趁我们还愿意出发。'
+  }
+];
+
 let allPosts = [];
 let currentSession = null;
 let pendingEmailOtp = null;
@@ -58,8 +85,12 @@ async function loadPosts() {
     renderPosts();
     updateCounts();
   } catch (e) {
-    listEl.innerHTML = '<div class="notes-loading">手记暂时无法加载，请稍后刷新重试。</div>';
-    console.warn('[blog] loadPosts failed', e && e.message);
+    // 云端不可用（例如部署到非托管域名）：回退到内置示例数据
+    cloudAvailable = false;
+    allPosts = OFFLINE_POSTS;
+    renderPosts();
+    updateCounts();
+    console.warn('[blog] 云端不可用，已启用内置示例手记', e && e.message);
   }
 }
 
@@ -99,7 +130,7 @@ function updateCounts() {
   if (stat) stat.textContent = n;
   if (desk) desk.innerHTML = `${n} <small>篇</small>`;
   if (folder) folder.textContent = `${n} 篇`;
-  if (idx) idx.textContent = `${n} 篇手记 · 云端实时同步`;
+  if (idx) idx.textContent = cloudAvailable ? `${n} 篇手记 · 云端实时同步` : `${n} 篇手记 · 精选收录`;
 
   const folderPages = document.getElementById('folderNotesPages');
   if (folderPages && allPosts.length) {
@@ -165,6 +196,19 @@ document.addEventListener('DOMContentLoaded', () => {
 // ============ 创作面板：登录态检查 ============
 async function openWritePanel() {
   showModal('writeModal');
+  if (!cloudAvailable) {
+    const view = document.getElementById('writeLogin');
+    if (view) {
+      const t = view.querySelector('.write-title');
+      const s = view.querySelector('.write-sub');
+      const f = view.querySelector('.login-form');
+      if (t) t.textContent = '这是静态展示版';
+      if (s) s.textContent = '当前站点部署在 GitHub Pages，云端读写受域名限制。写文章与上传照片请在已绑定的托管域名下使用。';
+      if (f) f.hidden = true;
+    }
+    setLoginMsg('浏览、翻页书、画廊与手记全文均可正常使用 ✦', '');
+    return;
+  }
   if (!cloud) {
     setLoginMsg('云服务尚未就绪，请稍后重试。', 'err');
     return;
