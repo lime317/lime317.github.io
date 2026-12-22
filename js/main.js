@@ -7,10 +7,73 @@ let mouseY = window.innerHeight / 2;
 let ringX = mouseX;
 let ringY = mouseY;
 
+/* ---------- 光标拖尾：蓝色小星尘粒子 ---------- */
+const trailLayer = document.createElement('div');
+trailLayer.className = 'cursor-trail-layer';
+trailLayer.setAttribute('aria-hidden', 'true');
+document.body.appendChild(trailLayer);
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+const trailEnabled = !reducedMotion && !coarsePointer;
+
+let prevX = mouseX;
+let prevY = mouseY;
+let lastSpawn = 0;
+
+function spawnSpark(px, py, dirX, dirY, speed) {
+  const spark = document.createElement('span');
+  const isStar = Math.random() < 0.32;
+  const size = isStar ? 9 + Math.random() * 5 : 5 + Math.random() * 5;
+  spark.className = 'cursor-trail-spark';
+  if (isStar) spark.classList.add('star');
+  else if (Math.random() < 0.4) spark.classList.add('deep');
+
+  const len = Math.hypot(dirX, dirY) || 1;
+  // 沿运动反方向飘散，速度越快拖得越远，再带一点随机散射与上浮
+  const back = 12 + Math.random() * 22 + Math.min(speed, 70) * 0.42;
+  const tx = (-dirX / len) * back + (Math.random() - 0.5) * 24;
+  const ty = (-dirY / len) * back - 5 - Math.random() * 16;
+  const dur = 520 + Math.random() * 340;
+
+  spark.style.left = `${px + (Math.random() - 0.5) * 10}px`;
+  spark.style.top = `${py + (Math.random() - 0.5) * 10}px`;
+  spark.style.width = `${size}px`;
+  spark.style.height = `${size}px`;
+  spark.style.setProperty('--tx', `${tx.toFixed(1)}px`);
+  spark.style.setProperty('--ty', `${ty.toFixed(1)}px`);
+  spark.style.setProperty('--dur', `${Math.round(dur)}ms`);
+
+  trailLayer.appendChild(spark);
+  spark.addEventListener('animationend', () => spark.remove(), { once: true });
+}
+
+function emitSparks(x, y) {
+  if (!trailEnabled) return;
+  const dx = x - prevX;
+  const dy = y - prevY;
+  prevX = x;
+  prevY = y;
+
+  const speed = Math.hypot(dx, dy);
+  if (speed < 3) return;
+
+  const now = performance.now();
+  if (now - lastSpawn < 30) return;
+  lastSpawn = now;
+
+  // 从光圈当前位置散出（光圈比指针略有滞后，粒子自然落在后面）
+  const count = speed > 34 ? 3 : speed > 16 ? 2 : 1;
+  for (let i = 0; i < count; i++) {
+    spawnSpark(ringX, ringY, dx, dy, speed);
+  }
+}
+
 document.addEventListener('mousemove', (e) => {
   mouseX = e.clientX;
   mouseY = e.clientY;
   dot.style.transform = `translate(${mouseX}px, ${mouseY}px) translate(-50%, -50%)`;
+  emitSparks(mouseX, mouseY);
 });
 
 // 光标环用 requestAnimationFrame 平滑跟随，产生拖尾效果
