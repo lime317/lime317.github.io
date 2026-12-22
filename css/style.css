@@ -50,6 +50,38 @@ img { display: block; max-width: 100%; }
   border-color: var(--blue-200);
 }
 
+/* 光标光圈拖尾的蓝色小特效 */
+.cursor-trail-layer {
+  position: fixed; inset: 0; z-index: 9998;
+  pointer-events: none; overflow: hidden;
+}
+.cursor-trail-spark {
+  position: absolute; display: block; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #bfe3f5 42%, rgba(108,180,238,0.35) 100%);
+  box-shadow: 0 0 8px rgba(108,180,238,0.9), 0 0 18px rgba(168,216,234,0.55);
+  opacity: 0; will-change: transform, opacity;
+  animation: cursorSpark var(--dur, 0.7s) cubic-bezier(0.16, 0.72, 0.3, 1) forwards;
+}
+.cursor-trail-spark.deep {
+  background: radial-gradient(circle at 35% 35%, #eaf7ff 0%, #6cb4ee 55%, rgba(74,144,217,0.3) 100%);
+  box-shadow: 0 0 10px rgba(108,180,238,0.95), 0 0 24px rgba(108,180,238,0.5);
+}
+.cursor-trail-spark.star {
+  border-radius: 0;
+  background: linear-gradient(135deg, #ffffff, #a8d8ea 70%);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  box-shadow: 0 0 10px rgba(108,180,238,0.85);
+}
+@keyframes cursorSpark {
+  0% { opacity: 0; transform: translate(-50%, -50%) translate(0, 0) scale(0.35) rotate(0deg); }
+  18% { opacity: 0.95; transform: translate(-50%, -50%) translate(calc(var(--tx, 0px) * 0.18), calc(var(--ty, -8px) * 0.18)) scale(1) rotate(22deg); }
+  60% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--tx, 0px), var(--ty, -30px)) scale(0.15) rotate(72deg); }
+}
+@media (pointer: coarse), (max-width: 992px) {
+  .cursor-trail-layer { display: none; }
+}
+
 /* ============ 柔和光效背景 ============ */
 .aurora {
   position: fixed; border-radius: 50%; filter: blur(90px);
